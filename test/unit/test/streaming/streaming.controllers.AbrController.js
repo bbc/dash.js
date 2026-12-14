@@ -1004,6 +1004,44 @@ describe('AbrController', function () {
             expect(possibleVoRepresentations.length).to.be.equal(2);
         });
 
+        describe('limitBitrateByPortal nearest neighbour', function () {
+            let mediaInfo;
+
+            beforeEach(function () {
+                settings.update({ streaming: { abr: { limitBitrateByPortal: true } } });
+                mediaInfo = streamProcessor.getMediaInfo();
+                const bitrateList = mediaInfo.bitrateList;
+                adapterMock.getVoRepresentations = () => {
+                    return [
+                        { bandwidth: bitrateList[0].bandwidth, mediaInfo, id: 1, width: 500 },
+                        { bandwidth: bitrateList[1].bandwidth, mediaInfo, id: 2, width: 600 },
+                        { bandwidth: bitrateList[2].bandwidth, mediaInfo, id: 3, width: 1920 }
+                    ]
+                }
+                adapterMock.areMediaInfosEqual = () => true;
+                mediaInfo.streamInfo = streamProcessor.getStreamInfo();
+                mediaInfo.type = Constants.VIDEO;
+            });
+
+            it('should allow the next larger width if the element width is above the midpoint', function () {
+                videoModelMock.getVideoElementSize = () => ({ elementWidth: 551 });
+                const ids = abrCtrl.getPossibleVoRepresentationsFilteredBySettings(mediaInfo).map(r => r.id);
+                expect(ids).to.deep.equal([1, 2]);
+            });
+
+            it('should not allow the next larger width if the element width is at or below the midpoint', function () {
+                videoModelMock.getVideoElementSize = () => ({ elementWidth: 550 });
+                const ids = abrCtrl.getPossibleVoRepresentationsFilteredBySettings(mediaInfo).map(r => r.id);
+                expect(ids).to.deep.equal([1]);
+            });
+
+            it('should allow the smallest width if the element is smaller than all representations', function () {
+                videoModelMock.getVideoElementSize = () => ({ elementWidth: 100 });
+                const ids = abrCtrl.getPossibleVoRepresentationsFilteredBySettings(mediaInfo).map(r => r.id);
+                expect(ids).to.deep.equal([1]);
+            });
+        });
+
         it('should allow representations with a bandwidth below limitBitrateByPortalMinimum', function () {
             videoModelMock.getVideoElementSize = () => {
                 return { elementWidth: 200 }

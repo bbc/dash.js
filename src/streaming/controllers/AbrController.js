@@ -271,7 +271,7 @@ function AbrController() {
         let voRepresentations = _getPossibleVoRepresentations(mediaInfo, includeCompatibleMediaInfos);
 
         // Filter the list of options based on the provided settings
-        voRepresentations = _filterByAllowedSettings(voRepresentations)
+        voRepresentations = _filterByAllowedSettings(voRepresentations, mediaInfo)
 
         return voRepresentations;
     }
@@ -344,12 +344,15 @@ function AbrController() {
 
     /**
      * @param {Representation[]} voRepresentations
+     * @param {MediaInfo} mediaInfo
      * @return {Representation[]}
      */
-    function _filterByAllowedSettings(voRepresentations) {
+    function _filterByAllowedSettings(voRepresentations, mediaInfo) {
         try {
             voRepresentations = _filterByPossibleBitrate(voRepresentations);
-            voRepresentations = _filterByPortalSize(voRepresentations);
+            if (mediaInfo && mediaInfo.type === Constants.VIDEO) {
+                voRepresentations = _filterByPortalSize(voRepresentations);
+            }
             voRepresentations = _filterByCmsdMaxBitrate(voRepresentations);
 
             return voRepresentations;
@@ -391,6 +394,7 @@ function AbrController() {
     }
 
     /**
+     * Must only be called with video Representations
      * @param {Representation[]} voRepresentations
      * @return {Representation[]}
      * @private
@@ -404,9 +408,23 @@ function AbrController() {
 
             const { elementWidth } = videoModel.getVideoElementSize();
 
-            const filteredArray = voRepresentations.filter((voRepresentation) => {
-                return voRepresentation.mediaInfo.type !== Constants.VIDEO || voRepresentation.width <= elementWidth || voRepresentation.bandwidth <= minimum;
-            });
+            // Representations are assumed to be sorted by quality with ascending width. Allow up to the width nearest
+            // to the element width, e.g. with 500px and 600px Representations an element width > 550px allows 600px
+            let maxAllowedWidth = elementWidth;
+            const filteredArray = [];
+            for (let n = 0; n < voRepresentations.length; n++) {
+                const voRepresentation = voRepresentations[n];
+                const width = voRepresentation.width;
+                if (width > elementWidth && (n === 0 || voRepresentations[n - 1].width <= elementWidth)) {
+                    if (n === 0 || elementWidth > (voRepresentations[n - 1].width + width) / 2) {
+                        maxAllowedWidth = width;
+                    }
+                }
+
+                if (width <= maxAllowedWidth || voRepresentation.bandwidth <= minimum) {
+                    filteredArray.push(voRepresentation);
+                }
+            }
 
             if (filteredArray.length > 0) {
                 return filteredArray
